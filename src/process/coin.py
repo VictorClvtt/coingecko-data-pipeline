@@ -4,11 +4,8 @@ import pyspark.sql.functions as F
 from pyspark.sql.types import StructType, StructField, StringType, DoubleType, IntegerType, TimestampType
 
 from datetime import datetime
-import os
-import glob
 
-from src.utils.env import load_env_vars
-from src.utils.csv import save_to_csv
+from src.utils.file_utils import resolve_run_file
 
 
 def process_coin(ingestion_timestamp, run_id=None):
@@ -62,35 +59,7 @@ def process_coin(ingestion_timestamp, run_id=None):
 
     bronze_path = "data/bronze/coin"
 
-    if run_id:
-        # Procura recursivamente o arquivo pelo run_id
-        pattern = os.path.join(bronze_path, "**", f"{run_id}.csv")
-        files = glob.glob(pattern, recursive=True)
-
-        if not files:
-            raise FileNotFoundError(
-                f"Nenhum arquivo encontrado para run_id={run_id}"
-            )
-
-        file_path = files[0]
-
-    else:
-        # Procura todos os CSVs dentro de todas as subpastas
-        pattern = os.path.join(bronze_path, "**", "*.csv")
-        files = glob.glob(pattern, recursive=True)
-
-        if not files:
-            raise FileNotFoundError(
-                f"Nenhum arquivo CSV encontrado em {bronze_path}"
-            )
-
-        # Pega o arquivo fisicamente modificado mais recentemente
-        file_path = max(files, key=os.path.getmtime)
-
-        # Redefine o run_id com o nome do arquivo
-        run_id = os.path.splitext(os.path.basename(file_path))[0]
-
-    print(f"Lendo arquivo: {file_path}")
+    run_id, file_path = resolve_run_file(bronze_path, run_id)
 
     df_coin = (
         spark.read
@@ -142,5 +111,6 @@ def process_coin(ingestion_timestamp, run_id=None):
 if __name__ == "__main__":
 
     ingestion_timestamp = datetime.now()
+    run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    process_coin(ingestion_timestamp)
+    process_coin(ingestion_timestamp, run_id)
